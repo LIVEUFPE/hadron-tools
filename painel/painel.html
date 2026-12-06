@@ -1,0 +1,1028 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel térmico Hadron 640R</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,.10);
+  --min: #257de0; --max: #f47230; --center: #00b894;
+  --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,.10);
+    --min: #338ced; --max: #e76624; --center: #00a888;
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--page); color: var(--ink);
+  min-height: 100dvh; padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; }
+header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+h1 { font-size: 17px; font-weight: 600; }
+h2 { font-size: 13px; font-weight: 600; }
+.status { display: inline-flex; align-items: center; gap: 7px; color: var(--ink-2); }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--axis); flex: none; }
+.dot.good { background: var(--good); } .dot.warning { background: var(--warning); } .dot.critical { background: var(--critical); }
+#note { margin-left: auto; }
+select, button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 4px 10px; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--min); outline-offset: 2px; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 76px 420px; gap: 16px; align-items: start; flex: 1; }
+.left { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.view { position: relative; aspect-ratio: 5 / 4; width: min(100%, calc((100dvh - var(--chrome, 112px)) * 1.25)); min-width: 280px; background: #000; border-radius: 8px; overflow: hidden; }
+canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+.mark { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid; border-radius: 50%; box-shadow: 0 0 0 1.5px #000; pointer-events: none; }
+.mark span, #probe { background: rgba(0,0,0,.78); color: #fff; border-radius: 4px; padding: 1px 6px; font-size: 12px; white-space: nowrap; }
+.mark span { position: absolute; left: 16px; top: -5px; }
+.mark.flip span { left: auto; right: 16px; }
+#probe { position: absolute; pointer-events: none; font-size: 14px; font-weight: 600; padding: 3px 8px; }
+#empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; color: #efefef; background: rgba(0,0,0,.72); font-size: 16px; }
+.scale { width: min(100%, calc((100dvh - var(--chrome, 112px)) * 1.25)); display: flex; align-items: center; gap: 10px; color: var(--ink-2); font-size: 12px; }
+#ramp { flex: 1; height: 8px; border-radius: 4px; }
+aside { display: flex; flex-direction: column; gap: 10px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); }
+.tiles div { display: flex; flex-direction: column; }
+.tiles b { font-size: 21px; font-weight: 600; white-space: nowrap; }
+.key { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 12px; }
+.key::before { content: ""; width: 12px; height: 2px; background: var(--c); border-radius: 1px; }
+.key.none::before { display: none; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.muted { color: var(--ink-2); font-size: 12px; }
+#chart { position: relative; margin-top: 6px; }
+#chart svg { width: 100%; height: 132px; display: block; }
+#chart text { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+#tip { position: absolute; top: 0; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 5px 8px; font-size: 12px; pointer-events: none; white-space: nowrap; }
+#tip .key b { color: var(--ink); }
+#tip .key { display: flex; }
+dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px 12px; margin-top: 8px; }
+dt { color: var(--ink-2); font-size: 12px; line-height: 1.25; }
+dd { font-size: 13px; overflow-wrap: anywhere; line-height: 1.3; }
+dialog { margin: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--ink); padding: 16px; width: min(560px, 92vw); max-height: 80vh; }
+.opts { display: grid; gap: 12px; margin-top: 14px; }
+.opts label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.opts input { margin-top: 4px; }
+button:disabled { opacity: .5; cursor: default; }
+#words { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 4px 12px; margin: 10px 0; font-variant-numeric: tabular-nums; }
+.replay { --chrome: 156px; }
+main.side { grid-template-columns: 290px minmax(0, 1fr) 76px 420px; }
+#side { display: flex; flex-direction: column; gap: 10px; max-height: calc(100dvh - 68px); overflow: auto; }
+#side ul { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+#side li { display: flex; align-items: center; }
+#side li button { border: 0; background: none; padding: 5px 6px; }
+#side li button:hover, #side li.now { background: var(--grid); border-radius: 6px; }
+#side li .go { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+#side li .go span { display: block; }
+#markForm { display: flex; gap: 6px; margin-top: 8px; }
+#markForm input { flex: 1; min-width: 0; font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--axis); border-radius: 6px; padding: 4px 8px; }
+#traffic { font-size: 12px; margin-top: 6px; height: 150px; overflow: auto; }
+#traffic div { padding: 2px 0; border-bottom: 1px solid var(--grid); }
+#traffic code { display: block; color: var(--ink-2); font-size: 11px; overflow-wrap: anywhere; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
+th, td { text-align: left; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--grid); }
+#timeline { width: 100%; display: flex; align-items: center; gap: 6px; }
+#timeline button { min-width: 34px; padding: 4px 8px; }
+.track { position: relative; flex: 1; min-width: 60px; height: 26px; }
+#seek { width: 100%; height: 16px; margin: 0; position: absolute; top: 0; accent-color: var(--min); }
+#ticks i { position: absolute; top: 17px; width: 3px; height: 8px; margin-left: -1px; background: var(--max); border-radius: 1px; }
+#clock { font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 12px; }
+#tune { width: min(1180px, 96vw); max-height: 92vh; }
+#tuneForm { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px 24px; margin-top: 12px; align-items: start; }
+#tuneForm fieldset { border: 0; padding: 0; min-width: 0; }
+#tuneForm legend { font-weight: 600; font-size: 13px; padding: 0 0 4px; }
+#tuneForm label { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 32px; }
+#tuneForm label.off { opacity: .5; }
+#tuneForm input[type=number] { width: 84px; font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--axis); border-radius: 6px; padding: 3px 8px; }
+#tuneForm .row { grid-column: 1 / -1; }
+#stage { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+#stage.pan canvas { cursor: grab; }
+#region { position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000; pointer-events: none; }
+#region span { position: absolute; left: -2px; bottom: calc(100% + 5px); background: rgba(0,0,0,.78); color: #fff; border-radius: 4px; padding: 1px 6px; font-size: 12px; white-space: nowrap; }
+#region.low span { bottom: auto; top: calc(100% + 5px); }
+#region.flip span { left: auto; right: -2px; }
+#badges { position: absolute; left: 8px; top: 8px; display: flex; gap: 6px; pointer-events: none; }
+#badges span { background: rgba(0,0,0,.78); color: #fff; border-radius: 4px; padding: 3px 8px; font-size: 13px; font-weight: 600; }
+#badges #hot { background: var(--critical); }
+#tools { display: flex; flex-direction: column; gap: 6px; }
+#tools button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 2px; font-size: 12px; line-height: 1.2; }
+#tools svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#tools .on { border-color: var(--critical); box-shadow: inset 0 0 0 1px var(--critical); }
+#tools .on svg { stroke: var(--critical); }
+#tools .zoom { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+#tools .zoom button { font-size: 17px; padding: 3px 0; }
+#tools .zoom #zoomReset { grid-column: 1 / -1; font-size: 12px; }
+[role=tablist] { display: flex; gap: 14px; border-bottom: 1px solid var(--grid); margin: -4px 0 8px; }
+[role=tab] { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 4px 2px; color: var(--ink-2); font-weight: 600; font-size: 13px; }
+[role=tab][aria-selected=true] { color: var(--ink); border-color: var(--min); }
+#paneCam > .buttons { display: flex; gap: 6px; }
+#paneCam > .buttons button { flex: 1; padding: 4px 2px; font-size: 13px; }
+#paneImage { display: grid; gap: 8px; }
+#paneImage .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+#paneImage .field { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
+#paneImage .field select, #paneImage .field input[type=range] { flex: 1; min-width: 0; accent-color: var(--min); }
+#isoRows { display: grid; gap: 4px; }
+#isoRows div { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+#isoRows input[type=number] { width: 76px; font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--axis); border-radius: 6px; padding: 2px 6px; }
+#isoRows input[type=color] { width: 40px; height: 26px; padding: 2px; border: 1px solid var(--axis); border-radius: 6px; background: var(--surface); margin-left: auto; }
+[hidden] { display: none !important; }
+@media (max-width: 1180px) { main.side { grid-template-columns: 290px minmax(0, 1fr) 76px; } main.side > aside { grid-column: 1 / -1; } }
+@media (max-width: 940px) { main { grid-template-columns: minmax(0, 1fr) 76px; } main > aside { grid-column: 1 / -1; } }
+@media (max-width: 700px) { main.side { grid-template-columns: minmax(0, 1fr) 76px; } #side { grid-column: 1 / -1; } }
+</style>
+</head>
+<body>
+<header>
+  <button id="sideBtn" aria-expanded="false" aria-controls="side">Logs</button>
+  <h1>Painel térmico Hadron 640R</h1>
+  <span class="status" role="status"><i class="dot" id="liveDot"></i><span id="liveText">Conectando…</span></span>
+  <button id="backLive" hidden>Voltar ao vivo</button>
+  <span class="status" id="note" role="status"></span>
+  <span class="status" id="recInfo" role="status"></span>
+</header>
+<main>
+  <nav id="side" aria-label="Logs gravados" hidden>
+    <section class="card" id="pick">
+      <div class="row"><h2>Logs gravados</h2><button id="choose">Escolher pasta</button></div>
+      <p class="muted" id="pickMsg" role="status"></p>
+      <ul id="logList"></ul>
+    </section>
+    <section class="card" id="marksCard" hidden>
+      <div class="row"><h2>Marcações e eventos</h2><button id="otherLog">Outros logs</button></div>
+      <form id="markForm"><input id="markText" maxlength="200" placeholder="Descrição (opcional)" aria-label="Descrição da marcação"><button>Marcar</button></form>
+      <p class="muted" id="markMsg" role="status"></p>
+      <ul id="markList"></ul>
+    </section>
+    <section class="card" id="trafficCard" hidden>
+      <div class="row"><h2>TX/RX neste instante</h2><button id="openConf">Configurações</button></div>
+      <div id="traffic" tabindex="0"></div>
+    </section>
+  </nav>
+  <section class="left" aria-label="Imagem térmica">
+    <div class="view" id="view">
+      <div id="stage">
+        <canvas id="canvas" width="640" height="512"></canvas>
+        <div id="region" hidden><span></span></div>
+        <div class="mark" id="mMax" style="color:var(--max)" hidden><span></span></div>
+        <div class="mark" id="mMin" style="color:var(--min)" hidden><span></span></div>
+        <div class="mark" id="mCenter" style="color:var(--center)" hidden><span></span></div>
+      </div>
+      <div id="probe" hidden></div>
+      <div id="badges"><span id="ice" hidden>Imagem congelada</span><span id="hot" role="alert" hidden></span></div>
+      <div id="empty">Conectando à câmera…</div>
+    </div>
+    <div class="scale"><span id="lo">–</span><div id="ramp"></div><span id="hi">–</span></div>
+    <div id="timeline" hidden>
+      <button id="play" aria-label="Reproduzir" title="Reproduzir ou pausar (espaço)">▶</button>
+      <button id="prev" aria-label="Imagem anterior" title="Imagem anterior (←)">‹</button>
+      <button id="next" aria-label="Próxima imagem" title="Próxima imagem (→)">›</button>
+      <div class="track"><input type="range" id="seek" min="0" step="any" aria-label="Posição no log"><div id="ticks"></div></div>
+      <span id="clock"></span>
+      <select id="speed" aria-label="Velocidade"><option value="0.1">0,1×</option><option value="0.25">0,25×</option><option value="1" selected>1×</option><option value="4">4×</option><option value="16">16×</option></select>
+    </div>
+  </section>
+  <nav id="tools" aria-label="Ações rápidas">
+    <button id="recBtn"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="3" fill="currentColor"/></svg><span>Gravar log</span></button>
+    <button id="filmBtn" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="5" width="11" height="10" rx="2"/><path d="M13 9l5-3v8l-5-3"/></svg><span>Gravar vídeo</span></button>
+    <button id="photoBtn" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h4l1.5-2h5L14 6h4v10H2z"/><circle cx="10" cy="11" r="3"/></svg><span>Foto</span></button>
+    <button id="ffcNow" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-2-4.5M16 2v4h-4"/></svg><span>Recalibrar</span></button>
+    <button id="iceBtn" aria-pressed="false" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4v12M13 4v12"/></svg><span>Congelar</span></button>
+    <div class="zoom" role="group" aria-label="Zoom"><button id="zoomOut" aria-label="Diminuir zoom" disabled>−</button><button id="zoomIn" aria-label="Aumentar zoom">+</button><button id="zoomReset" title="Voltar à imagem inteira">Zoom 1×</button></div>
+  </nav>
+  <aside>
+    <section class="card tiles" aria-label="Temperaturas">
+      <div><span class="key" style="--c:var(--max)">Máxima</span><b id="tMax">–</b></div>
+      <div><span class="key" style="--c:var(--center)">Centro</span><b id="tCenter">–</b></div>
+      <div><span class="key" style="--c:var(--min)">Mínima</span><b id="tMin">–</b></div>
+      <div><span class="key none">Média</span><b id="tMean">–</b></div>
+    </section>
+    <section class="card">
+      <div class="row"><h2>Obturador</h2><span class="status"><i class="dot" id="ffcDot"></i><span id="ffcText">Sem dados</span></span></div>
+      <p class="muted" id="ffcInfo">O clique e a pausa de 0,5 s na imagem são a recalibração automática.</p>
+    </section>
+    <section class="card">
+      <div class="row"><h2 id="chartTitle">Temperatura, últimos 5 min (°C)</h2><span class="muted">▲ recalibração</span></div>
+      <div id="chart"><svg role="img" aria-label="Temperaturas máxima, central e mínima ao longo do tempo"></svg><div id="tip" hidden></div></div>
+    </section>
+    <section class="card">
+      <div role="tablist"><button role="tab" id="tabImage" aria-controls="paneImage" aria-selected="true">Imagem</button><button role="tab" id="tabCam" aria-controls="paneCam" aria-selected="false">Câmera</button></div>
+      <div id="paneImage" role="tabpanel" aria-labelledby="tabImage">
+        <div class="pair">
+          <label class="field">Cores <select id="palette"></select></label>
+          <button id="regionBtn">Medir uma região</button>
+        </div>
+        <div class="pair">
+          <label class="field">Contraste <input type="range" id="contrast" min="-100" max="100" value="0"></label>
+          <label class="field">Brilho <input type="range" id="bright" min="-100" max="100" value="0"></label>
+        </div>
+        <div class="row"><label class="field"><input type="checkbox" id="isoOn"> Colorir só estas temperaturas</label><button id="imageReset">Restaurar</button></div>
+        <div id="isoRows"></div>
+      </div>
+      <div id="paneCam" role="tabpanel" aria-labelledby="tabCam" hidden>
+        <div class="buttons"><button id="openGain" disabled>Ganho</button><button id="openTune">Ajustes</button><button id="openTel">Telemetria</button><button id="report" disabled>Relatório</button><button id="openBoot" disabled>Reiniciar</button></div>
+        <dl id="info"></dl>
+      </div>
+    </section>
+    <p class="muted">Valores aproximados (±5 °C). Metal e vidro enganam a leitura.</p>
+  </aside>
+</main>
+<dialog id="gain" aria-label="Ganho da câmera">
+  <div class="row"><h2>Ganho da câmera</h2><button id="closeGain">Fechar</button></div>
+  <form id="gainForm" class="opts">
+    <label><input type="radio" name="g" value="0"><span><b>Alto</b><br>Mais sensível. Para ambientes e temperaturas comuns.</span></label>
+    <label><input type="radio" name="g" value="1"><span><b>Baixo</b><br>Menos sensível. Para cenas muito quentes.</span></label>
+    <label><input type="radio" name="g" value="2"><span><b>Automático</b><br>A câmera escolhe conforme a cena.</span></label>
+    <div class="row"><span class="muted" id="gainMsg" role="status"></span><button>Aplicar</button></div>
+  </form>
+</dialog>
+<dialog id="tune" aria-label="Ajustes da câmera">
+  <div class="row"><h2>Ajustes da câmera</h2><button id="closeTune">Fechar</button></div>
+  <p class="muted">Valem até a câmera ser desligada.</p>
+  <form id="tuneForm">
+    <div id="tuneFields" style="display:contents"></div>
+    <div class="row"><span class="muted" id="tuneMsg" role="status"></span><span style="white-space:nowrap"><button type="button" id="tuneBack">Valores originais</button> <button id="tuneApply">Aplicar</button></span></div>
+  </form>
+</dialog>
+<dialog id="boot" aria-label="Reiniciar a câmera">
+  <h2>Reiniciar a câmera?</h2>
+  <p style="margin:10px 0">A imagem some por alguns segundos. Ajustes feitos no painel voltam ao padrão da câmera.</p>
+  <div class="row"><span class="muted" id="bootMsg" role="status"></span><span><button id="closeBoot">Cancelar</button> <button id="bootNow">Reiniciar</button></span></div>
+</dialog>
+<dialog id="rec" aria-label="Gravar log">
+  <div class="row"><h2>Gravar log</h2><button id="closeRec">Fechar</button></div>
+  <p class="muted">Telemetria, configurações, eventos e a comunicação TX/RX são sempre gravados. Escolha quantas imagens guardar:</p>
+  <form id="recForm" class="opts">
+    <label><input type="radio" name="r" value="10" checked><span><b>10 por segundo</b><br>Cerca de 0,4 GB por minuto.</span></label>
+    <label><input type="radio" name="r" value="0"><span><b>Todas (60 por segundo)</b><br>Cerca de 2,4 GB por minuto. Para investigar travamentos.</span></label>
+    <label><input type="radio" name="r" value="1"><span><b>1 por segundo</b><br>Cerca de 50 MB por minuto. Para gravações longas.</span></label>
+    <div class="row"><span class="muted" id="recMsg" role="status"></span><button>Começar</button></div>
+  </form>
+</dialog>
+<dialog id="conf" aria-label="Configurações gravadas">
+  <div class="row"><h2>Configurações gravadas</h2><button id="closeConf">Fechar</button></div>
+  <table><thead><tr><th>Configuração</th><th>Início</th><th>Fim</th></tr></thead><tbody id="confRows"></tbody></table>
+  <p class="muted" style="margin-top:8px">Valores como a câmera os envia. A temperatura do sensor está em décimos de °C; a da última recalibração, em décimos de kelvin.</p>
+</dialog>
+<dialog id="tel" aria-label="Telemetria bruta">
+  <div class="row"><h2>Telemetria bruta</h2><button id="closeTel">Fechar</button></div>
+  <p class="muted">Valores enviados junto com cada quadro (posição: valor). Os que são zero ficam ocultos.</p>
+  <div id="words"></div>
+</dialog>
+<script>
+const $ = id => document.getElementById(id);
+const W = 640, H = 512;
+const num = (v, d = 1) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const deg = v => num(v) + " °C";
+let unit = 0.01; // kelvin per count, sent with each frame
+const toC = v => v * unit - 273.15;
+
+// ---------- image
+const grays = n => Array.from({ length: n }, (_, i) => "#" + Math.round(i / (n - 1) * 225).toString(16).padStart(2, "0").repeat(3));
+const PALETTES = {
+  white: ["Branco quente", ["#000000", "#ffffff"]],
+  black: ["Preto quente", ["#ffffff", "#000000"]],
+  iron: ["Ferro", ["#000004", "#1b0c41", "#4a0c6b", "#781c6d", "#a52c60", "#cf4446", "#ed6925", "#fb9b06", "#f7d13d", "#fcffa4"]],
+  rainbow: ["Arco-íris", ["#000080", "#0040ff", "#00c0ff", "#00d060", "#c0f000", "#ffd000", "#ff6000", "#d00000"]],
+  rainbow2: ["Arco-íris forte", ["#000000", "#5000a0", "#0020ff", "#00e0ff", "#00a000", "#f0ff00", "#ff8000", "#ff0000", "#ff80c0", "#ffffff"]],
+  lava: ["Lava", ["#000010", "#003c64", "#286478", "#78283c", "#c81e14", "#ff7800", "#ffd23c", "#ffffff"]],
+  arctic: ["Ártico", ["#00003c", "#0a28b4", "#14a0e6", "#8cdcf0", "#787878", "#c88c28", "#ffc832", "#fff5c8"]],
+  glow: ["Brasa", ["#000000", "#5a0a00", "#b43200", "#f07800", "#ffc828", "#ffffff", "#b4dcff"]],
+  fire: ["Fogo", ["#000000", "#3c3c3c", "#828282", "#a03c1e", "#e65000", "#ffaa00", "#ffff78"]],
+  hottest: ["Só o mais quente", [...grays(17), "#ffb400", "#ff5a00", "#ff0000"]],
+};
+const rgba = h => (255 << 24 | parseInt(h.slice(5, 7), 16) << 16 | parseInt(h.slice(3, 5), 16) << 8 | parseInt(h.slice(1, 3), 16)) >>> 0;
+function table(name) {
+  const s = PALETTES[name][1].map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+  return Uint32Array.from({ length: 256 }, (_, i) => {
+    const p = i / 255 * (s.length - 1), k = Math.min(Math.floor(p), s.length - 2), f = p - k;
+    const [r, g, b] = [0, 1, 2].map(c => Math.round(s[k][c] + (s[k + 1][c] - s[k][c]) * f));
+    return (255 << 24 | b << 16 | g << 8 | r) >>> 0;
+  });
+}
+$("palette").append(...Object.entries(PALETTES).map(([k, [name]]) => new Option(name, k)));
+$("isoRows").append(...[["30", "", "#e02020"], ["", "", "#f0b000"], ["", "", "#2070f0"]].map(([from, to, color], i) => {
+  const row = document.createElement("div"), box = (type, value, name) => {
+    const e = document.createElement("input");
+    e.type = type; e.defaultValue = value; e.setAttribute("aria-label", `${name} da faixa ${i + 1}`);
+    if (type === "number") { e.step = "any"; e.placeholder = name === "Início" ? "mín." : "máx."; }
+    return e;
+  };
+  row.append("De", box("number", from, "Início"), "até", box("number", to, "Fim"), "°C", box("color", color, "Cor"));
+  return row;
+}));
+const ctx = $("canvas").getContext("2d"), pixels = ctx.createImageData(W, H), out = new Uint32Array(pixels.data.buffer);
+const hist = new Uint32Array(65536), colors = new Uint32Array(65536);
+let frame = null, pointer = null;
+let saved = null; // the open log, or null when live
+let frozen = null; // measurements of the frozen image, or null
+let lut, bands = []; // bands: [lowest, highest, color] in °C
+function repaint() {
+  const only = $("isoOn").checked, name = only ? "white" : $("palette").value;
+  lut = table(name);
+  $("ramp").style.background = `linear-gradient(90deg, ${PALETTES[name][1].join(",")})`;
+  $("palette").disabled = only;
+  bands = !only ? [] : [...$("isoRows").children].map(row => [...row.querySelectorAll("input")]).filter(([a, b]) => a.value || b.value)
+    .map(([a, b, c]) => [a.value ? +a.value : -273, b.value ? +b.value : 9999, rgba(c.value)]);
+  if (frame) draw();
+}
+const imageInputs = [...$("paneImage").querySelectorAll("input, select")];
+for (const e of imageInputs) e.oninput = repaint;
+$("imageReset").onclick = () => {
+  for (const e of imageInputs) if (e.type === "checkbox") e.checked = false; else if (e.tagName === "SELECT") e.selectedIndex = 0; else e.value = e.defaultValue;
+  repaint();
+};
+repaint();
+
+function draw() {
+  hist.fill(0);
+  for (let i = 0; i < frame.length; i++) hist[frame[i]]++;
+  const cut = frame.length * 0.005;
+  let lo = 0, hi = 65535, n = 0;
+  while ((n += hist[lo]) < cut) lo++;
+  n = 0;
+  while ((n += hist[hi]) < cut) hi--;
+  // contrast narrows the range shown and brightness moves it, so the scale below stays true
+  const span = Math.max(hi - lo, 1), half = span / 2 / 2 ** ($("contrast").value / 50), middle = (lo + hi) / 2 - $("bright").value / 200 * span;
+  lo = middle - half; hi = middle + half;
+  const k = 255 / (hi - lo);
+  for (let v = 0; v < 65536; v++) if (hist[v]) colors[v] = lut[Math.max(0, Math.min(255, (v - lo) * k)) | 0];
+  for (const [a, b, c] of bands) colors.fill(c, Math.max(0, Math.ceil((a + 273.15) / unit)), Math.max(0, Math.floor((b + 273.15) / unit) + 1));
+  for (let i = 0; i < frame.length; i++) out[i] = colors[frame[i]];
+  ctx.putImageData(pixels, 0, 0);
+  $("lo").textContent = deg(toC(lo));
+  $("hi").textContent = deg(toC(hi));
+  measureRegion();
+  probe();
+}
+function probe() {
+  const el = $("probe");
+  el.hidden = !pointer || !frame || !!drag;
+  if (el.hidden) return;
+  const x = Math.min(W - 2, Math.max(1, Math.floor(pointer.x * W))), y = Math.min(H - 2, Math.max(1, Math.floor(pointer.y * H)));
+  let s = 0;
+  for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) s += frame[(y + j) * W + x + i];
+  el.textContent = deg(toC(s / 9));
+  const left = zoom.x + pointer.x * zoom.z, top = zoom.y + pointer.y * zoom.z;
+  el.style.left = left * 100 + "%";
+  el.style.top = top * 100 + "%";
+  el.style.transform = `translate(${left > .85 ? "calc(-100% - 12px)" : "12px"}, ${top > .9 ? "calc(-100% - 8px)" : "8px"})`;
+}
+
+// ---------- region and zoom
+let region = null, choosing = false, drag = null; // region: {x, y, w, h} in pixels
+const zoom = { z: 1, x: 0, y: 0 }; // x, y: where the image starts, as a part of the frame around it
+const sums = new Uint32Array((W + 1) * (H + 1));
+function measureRegion() {
+  const el = $("region"), r = region, label = el.firstElementChild;
+  el.hidden = !r;
+  if (!r) return;
+  el.style.cssText = `left:${r.x / W * 100}%;top:${r.y / H * 100}%;width:${r.w / W * 100}%;height:${r.h / H * 100}%`;
+  el.classList.toggle("low", zoom.y + r.y / H * zoom.z < .08);
+  el.classList.toggle("flip", zoom.x + r.x / W * zoom.z > .5);
+  label.hidden = !frame || r.w < 5 || r.h < 5;
+  if (label.hidden) return;
+  // 5x5 averages, like the numbers on the right; differences stay right even when the sums pass 32 bits
+  const side = r.w + 1;
+  let total = 0, lo = Infinity, hi = 0;
+  sums.fill(0, 0, side);
+  for (let y = 1; y <= r.h; y++) {
+    let line = 0;
+    sums[y * side] = 0;
+    for (let x = 1; x <= r.w; x++) {
+      const v = frame[(r.y + y - 1) * W + r.x + x - 1], at = y * side + x;
+      total += v; line += v;
+      sums[at] = sums[at - side] + line;
+      if (x < 5 || y < 5) continue;
+      const five = (sums[at] - sums[at - 5] - sums[at - 5 * side] + sums[at - 5 * side - 5]) >>> 0;
+      if (five < lo) lo = five;
+      if (five > hi) hi = five;
+    }
+  }
+  label.textContent = `Mín ${deg(toC(lo / 25))}, máx ${deg(toC(hi / 25))}, média ${deg(toC(total / r.w / r.h))}`;
+}
+function regionState(on) {
+  choosing = on;
+  $("regionBtn").textContent = on ? "Arraste na imagem" : region ? "Remover região" : "Medir uma região";
+}
+$("regionBtn").onclick = () => { const on = !region && !choosing; region = null; measureRegion(); regionState(on); };
+function setZoom(z, cx = .5, cy = .5) {
+  z = Math.max(1, Math.min(8, z));
+  moveTo(cx - (cx - zoom.x) * z / zoom.z, cy - (cy - zoom.y) * z / zoom.z, z);
+}
+function moveTo(x, y, z) {
+  Object.assign(zoom, { z, x: Math.min(0, Math.max(1 - z, x)), y: Math.min(0, Math.max(1 - z, y)) });
+  Object.assign($("stage").style, { width: z * 100 + "%", height: z * 100 + "%", left: zoom.x * 100 + "%", top: zoom.y * 100 + "%" });
+  $("stage").classList.toggle("pan", z > 1);
+  $("zoomReset").textContent = `Zoom ${num(z, z % 1 ? 1 : 0)}×`;
+  $("zoomOut").disabled = z === 1; $("zoomIn").disabled = z === 8;
+  if (last) placeMarks();
+  measureRegion(); probe();
+}
+$("zoomIn").onclick = () => setZoom(zoom.z * 1.5);
+$("zoomOut").onclick = () => setZoom(zoom.z / 1.5);
+$("zoomReset").onclick = () => setZoom(1);
+const inView = e => { const r = $("view").getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+$("view").addEventListener("wheel", e => {
+  if (e.deltaY > 0 && zoom.z === 1) return; // let the page scroll
+  e.preventDefault();
+  setZoom(zoom.z * (e.deltaY < 0 ? 1.25 : .8), ...inView(e));
+}, { passive: false });
+$("canvas").onpointerdown = e => {
+  if (e.button || !choosing && zoom.z === 1) return;
+  const [x, y] = inView(e);
+  drag = { x, y, from: { ...zoom }, picking: choosing };
+  $("canvas").setPointerCapture(e.pointerId);
+};
+$("canvas").onpointermove = e => {
+  const [x, y] = inView(e);
+  if (drag?.picking) {
+    const at = (v, start, size) => Math.round(Math.max(0, Math.min(1, (v - start) / zoom.z)) * size);
+    const xs = [at(drag.x, zoom.x, W), at(x, zoom.x, W)].sort((a, b) => a - b), ys = [at(drag.y, zoom.y, H), at(y, zoom.y, H)].sort((a, b) => a - b);
+    region = { x: xs[0], y: ys[0], w: xs[1] - xs[0], h: ys[1] - ys[0] };
+    measureRegion();
+  } else if (drag) moveTo(drag.from.x + x - drag.x, drag.from.y + y - drag.y, zoom.z);
+  pointer = { x: (x - zoom.x) / zoom.z, y: (y - zoom.y) / zoom.z };
+  probe();
+};
+$("canvas").onpointerup = $("canvas").onpointercancel = () => {
+  if (drag?.picking) {
+    if (region && (region.w < 5 || region.h < 5)) region = null; // too small: try again
+    measureRegion(); regionState(!region);
+  }
+  drag = null;
+};
+$("canvas").onpointerleave = () => { pointer = null; probe(); };
+
+async function frames() {
+  const t = performance.now();
+  if (!saved && !frozen) try {
+    const r = await fetch("/frame");
+    if (r.status === 200) { const f = new Uint16Array(await r.arrayBuffer()); if (!saved && !frozen) { unit = +r.headers.get("X-Unit"); frame = f; draw(); } }
+  } catch { /* state() reports the lost server */ }
+  setTimeout(frames, Math.max(5, 50 - (performance.now() - t)));
+}
+
+// ---------- data
+function mark(id, name, p) {
+  const el = $(id);
+  el.hidden = !p;
+  if (!p) return;
+  el.style.left = p.x / W * 100 + "%";
+  el.style.top = p.y / H * 100 + "%";
+  el.classList.toggle("flip", zoom.x + p.x / W * zoom.z > .75);
+  el.firstElementChild.textContent = name + " " + deg(p.t);
+}
+function placeMarks() {
+  const p = frozen ? frozen.points : last.points;
+  mark("mMax", "Máx", p?.max); mark("mMin", "Mín", p?.min); mark("mCenter", "Centro", p?.center);
+}
+function ago(s) { return s < 60 ? Math.round(s) + " s" : Math.floor(s / 60) + " min " + Math.round(s % 60) + " s"; }
+function info(rows) {
+  $("info").replaceChildren(...rows.map(([k, v]) => {
+    const d = document.createElement("div"), a = document.createElement("dt"), b = document.createElement("dd");
+    a.textContent = k; b.textContent = v ?? "–"; d.append(a, b); return d;
+  }));
+}
+const ACCURACY = { 1: "Ótima", 2: "Boa", 3: "Estável", 4: "Instável", 5: "Ative em Ajustes" };
+const GAIN = ["Alto", "Baixo", "Automático", "Duplo", "Manual"];
+let last = null, sending = false, ffcError = "", recBusy = false, recOn = false;
+function recStatus(g) {
+  const on = recOn = !!g?.active;
+  $("recBtn").lastElementChild.textContent = on ? "Parar log" : "Gravar log";
+  $("recBtn").classList.toggle("on", on);
+  $("recBtn").disabled = recBusy;
+  const size = g && (g.mb >= 1000 ? num(g.mb / 1000) + " GB" : Math.round(g.mb) + " MB");
+  $("recInfo").replaceChildren();
+  if (!g) return;
+  const dot = document.createElement("i");
+  dot.className = "dot " + (on || g.error ? "critical" : "good");
+  $("recInfo").append(dot, on ? `Gravando há ${ago(g.seconds)}, ${size}` : g.error || `Log salvo em ${g.folder} (${size})`);
+}
+function render(s) {
+  last = s;
+  const p = frozen ? frozen.points : s.points, i = s.info, has = (s.port || saved) && i.part;
+  $("liveDot").className = "dot " + (s.live ? "good" : "critical");
+  $("liveText").textContent = saved ? "Log de " + saved.name + (s.fps ? ", " + Math.round(s.fps) + " quadros/s" : "") : s.live ? "Ao vivo" + (s.fps ? ", " + Math.round(s.fps) + " quadros/s" : "") : "Sem imagem";
+  $("empty").hidden = s.live || !!frozen;
+  $("empty").textContent = s.status || "Aguardando imagem da câmera…";
+  placeMarks();
+  const seen = frame && (s.live || frozen), words = new Map(s.telemetry), status = words.get(38) ?? 0; // status bits: 7 = low power, 8 = too hot
+  $("photoBtn").disabled = !seen; $("filmBtn").disabled = !seen && !film;
+  $("iceBtn").disabled = !!saved || !seen;
+  $("hot").hidden = !(status & 0x180);
+  const alarm = status & 0x100 ? "Câmera superaquecida" : "Câmera em baixo consumo";
+  if ($("hot").textContent !== alarm) $("hot").textContent = alarm;
+  $("report").disabled = $("openBoot").disabled = !has || !!saved;
+  $("tMax").textContent = p ? num(p.max.t) + "°" : "–";
+  $("tCenter").textContent = p ? num(p.center.t) + "°" : "–";
+  $("tMin").textContent = p ? num(p.min.t) + "°" : "–";
+  $("tMean").textContent = p ? num(p.mean) + "°" : "–";
+
+  const busy = has && (i.ffc_state === 1 || i.ffc_state === 2);
+  $("ffcDot").className = "dot " + (!has ? "" : busy ? "warning" : "good");
+  $("ffcText").textContent = !has ? "Sem dados" : busy ? "Recalibrando agora" : "Aberto";
+  $("ffcNow").disabled = !has || saved || busy || sending;
+  $("openGain").disabled = !has || !!saved;
+  $("openTune").disabled = !!saved;
+  const f = s.ffc;
+  $("ffcInfo").textContent = saved ? `Recalibrações neste log: ${f.length}.` : ffcError || (f.length
+    ? `Última recalibração há ${ago(s.now - f[f.length - 1])}. Total: ${f.length}. O clique e a pausa são normais.`
+    : "O clique e a pausa de 0,5 s na imagem são a recalibração automática.");
+
+  info([
+    ["Modelo", has && i.part], ["Firmware", has && i.firmware],
+    ["Nº de série", has && i.serial], ["Nº do sensor", has && i.sensor_serial],
+    ["Precisão da medição", s.live && (ACCURACY[words.get(193)] ?? null)], ["Superaquecimento", s.live && (status & 0x100 ? "Sim" : "Não")],
+    ["Temp. do sensor", has && deg(i.fpa / 10)], ["Ganho", has && (GAIN[i.gain] ?? i.gain)],
+    ["Recalibração", has && (["Manual", "Automática", "Externa", "Teste"][i.ffc_mode] ?? i.ffc_mode)],
+    ["Recalibra a cada", has && `${i.ffc_period} s ou ${deg(i.ffc_temp / 10)}`],
+    ["Resolução", s.live && "640 × 512"], ["Formatos", s.formats.join(", ")],
+    ["Quadros enviados", has && i.frames.toLocaleString("pt-BR")], ["Porta de controle", saved ? "Log" : s.port],
+  ].map(([k, v]) => [k, v || v === 0 ? String(v) : null]));
+
+  if ($("tel").open) $("words").replaceChildren(...s.telemetry.map(([k, v]) => { const e = document.createElement("span"); e.textContent = k + ": " + v; return e; }));
+  chart();
+}
+
+// ---------- chart
+const SERIES = [["Máxima", 2, "--max"], ["Centro", 3, "--center"], ["Mínima", 1, "--min"]];
+const svg = document.querySelector("#chart svg"), NS = "http://www.w3.org/2000/svg";
+let hoverX = null;
+function add(tag, attrs, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  svg.append(e);
+}
+function chart() {
+  svg.replaceChildren();
+  $("tip").hidden = true;
+  const d = last?.history ?? [], w = svg.clientWidth, h = 132, L = 30, R = 8, T = 8, B = 30;
+  if (d.length < 2 || !w) return add("text", { x: L, y: 70 }, saved ? "Este log não tem medidas suficientes." : "Coletando dados…");
+  const t1 = saved ? saved.t1 : last.now, t0 = saved ? saved.t0 : t1 - 300, long = t1 - t0, v = d.flatMap(r => r.slice(1));
+  let lo = Math.min(...v), hi = Math.max(...v);
+  const step = [1, 2, 5, 10, 20, 50, 100].find(s => (hi - lo) / s <= 4) ?? 200;
+  lo = Math.floor(lo / step) * step; hi = Math.max(Math.ceil(hi / step) * step, lo + step);
+  const X = t => L + (t - t0) / long * (w - L - R), Y = c => T + (hi - c) / (hi - lo) * (h - T - B);
+  for (let c = lo; c <= hi; c += step) {
+    add("line", { x1: L, x2: w - R, y1: Y(c), y2: Y(c), stroke: `var(--${c === lo ? "axis" : "grid"})` });
+    add("text", { x: L - 6, y: Y(c) + 4, "text-anchor": "end" }, c);
+  }
+  (saved ? [[long, "start", "0:00"], [long / 2, "middle", clock(long / 2)], [0, "end", clock(long)]]
+    : [[300, "start", "−5 min"], [150, "middle", "−2,5 min"], [0, "end", "agora"]]).forEach(([s, a, l]) => add("text", { x: X(t1 - s), y: h - 3, "text-anchor": a }, l));
+  for (const t of last.ffc) if (t > t0 && t <= t1) { const x = X(t), y = h - B + 3; add("path", { d: `M${x} ${y}l4 7h-8z`, fill: "var(--ink-2)" }); }
+  const pts = d.filter(r => r[0] >= t0 && r[0] <= t1);
+  for (const [, k, c] of SERIES) {
+    let path = "", prev = null;
+    for (const r of pts) { path += (prev === null || r[0] - prev > (saved?.gap ?? 4) ? "M" : "L") + X(r[0]).toFixed(1) + " " + Y(r[k]).toFixed(1); prev = r[0]; }
+    add("path", { d: path, fill: "none", stroke: `var(${c})`, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" });
+  }
+  if (saved) {
+    for (const m of saved.marks) if (m.t >= t0 && m.t <= t1) add("line", { x1: X(m.t), x2: X(m.t), y1: T, y2: h - B, stroke: "var(--ink-2)", "stroke-dasharray": "3 3" });
+    add("line", { x1: X(last.now), x2: X(last.now), y1: T, y2: h - B, stroke: "var(--ink)", "stroke-width": 2 });
+    svg.onclick = e => goTo(t0 + (e.clientX - svg.getBoundingClientRect().left - L) / (w - L - R) * long);
+  }
+  if (hoverX === null || !pts.length) return;
+  const r = pts.reduce((a, b) => Math.abs(X(b[0]) - hoverX) < Math.abs(X(a[0]) - hoverX) ? b : a), x = X(r[0]);
+  add("line", { x1: x, x2: x, y1: T, y2: h - B, stroke: "var(--axis)" });
+  for (const [, k, c] of SERIES) add("circle", { cx: x, cy: Y(r[k]), r: 4, fill: `var(${c})`, stroke: "var(--surface)", "stroke-width": 2 });
+  const when = document.createElement("div");
+  when.className = "muted"; when.textContent = new Date(r[0] * 1000).toLocaleTimeString("pt-BR");
+  $("tip").replaceChildren(when, ...SERIES.map(([n, k, c]) => {
+    const e = document.createElement("span"), b = document.createElement("b");
+    e.className = "key"; e.style.setProperty("--c", `var(${c})`); b.textContent = deg(r[k]); e.append(b, n); return e;
+  }));
+  $("tip").hidden = false;
+  const tw = $("tip").offsetWidth;
+  $("tip").style.left = (x + 12 + tw > w ? x - 12 - tw : x + 12) + "px";
+}
+svg.onpointermove = e => { hoverX = e.clientX - svg.getBoundingClientRect().left; chart(); };
+svg.onpointerleave = () => { hoverX = null; chart(); };
+
+$("openTel").onclick = () => { $("tel").showModal(); if (last) render(last); };
+$("closeTel").onclick = () => $("tel").close();
+
+async function send(path) {
+  try { return (await (await fetch(path, { method: "POST", headers: { "X-Painel": "1" } })).json()).error; }
+  catch { return "O programa do painel não respondeu."; }
+}
+$("ffcNow").onclick = async () => {
+  sending = $("ffcNow").disabled = true;
+  ffcError = await send("/ffc") || "";
+  sending = false;
+  if (ffcError) setTimeout(() => ffcError = "", 6000);
+};
+$("recBtn").onclick = async () => {
+  if (!recOn) { $("recMsg").textContent = ""; return $("rec").showModal(); }
+  recBusy = $("recBtn").disabled = true;
+  await send("/log/stop");
+  recBusy = false;
+};
+$("closeRec").onclick = () => $("rec").close();
+$("recForm").onsubmit = async e => {
+  e.preventDefault();
+  $("recMsg").textContent = "Começando…";
+  const error = await send("/log/start/" + $("recForm").elements.r.value);
+  if (error) $("recMsg").textContent = error; else $("rec").close();
+};
+
+let noteTimer;
+function note(text) {
+  $("note").textContent = text;
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => $("note").textContent = "", 10000);
+}
+async function saveFile(kind, data) {
+  try {
+    const r = await fetch("/save/" + kind, { method: "POST", headers: { "X-Painel": "1" }, body: data });
+    if (r.status === 404) return note("Feche o programa do painel e abra de novo para salvar arquivos.");
+    const a = await r.json();
+    note(a.error || "Salvo em " + a.file);
+  } catch { note("Não salvei: o programa do painel não respondeu."); }
+}
+$("photoBtn").onclick = () => $("canvas").toBlob(b => saveFile("foto", b));
+let film = null;
+$("filmBtn").onclick = () => {
+  if (film) return film.stop();
+  const parts = [], stream = $("canvas").captureStream(20);
+  const show = on => { $("filmBtn").classList.toggle("on", on); $("filmBtn").lastElementChild.textContent = on ? "Parar vídeo" : "Gravar vídeo"; };
+  film = new MediaRecorder(stream, { mimeType: "video/webm", videoBitsPerSecond: 6e6 });
+  film.ondataavailable = e => parts.push(e.data);
+  film.onstop = () => { film = null; show(false); stream.getTracks().forEach(t => t.stop()); saveFile("video", new Blob(parts)); };
+  film.start(1000); show(true);
+  draw(); // a still image also needs one frame
+};
+window.addEventListener("beforeunload", e => { if (film) e.preventDefault(); });
+function freeze(on) {
+  frozen = on ? { points: last.points } : null;
+  $("ice").hidden = !on;
+  $("iceBtn").setAttribute("aria-pressed", on);
+  $("iceBtn").classList.toggle("on", on);
+  $("iceBtn").lastElementChild.textContent = on ? "Descongelar" : "Congelar";
+}
+$("iceBtn").onclick = () => freeze(!frozen);
+const TABS = { tabImage: "paneImage", tabCam: "paneCam" };
+for (const tab in TABS) $(tab).onclick = () => { for (const t in TABS) { $(t).setAttribute("aria-selected", t === tab); $(TABS[t]).hidden = t !== tab; } };
+$("openBoot").onclick = () => { $("bootMsg").textContent = ""; $("boot").showModal(); };
+$("closeBoot").onclick = () => $("boot").close();
+$("bootNow").onclick = async () => {
+  $("bootNow").disabled = true;
+  const error = await send("/reboot");
+  $("bootNow").disabled = false;
+  if (error) return $("bootMsg").textContent = error;
+  $("boot").close(); note("A câmera está reiniciando.");
+};
+// a setting as people read it
+function pretty(key, v) {
+  if (v === null || v === undefined) return "não informado";
+  const kind = TUNES.flatMap(g => g[2]).find(f => f[0] === key)?.[2];
+  if (kind === ON) return v ? "Ligado" : "Desligado";
+  if (Array.isArray(kind)) return kind.find(([k]) => k === v)?.[1] ?? String(v);
+  if (kind) return `${num(v, v % 1 ? 1 : 0)} ${kind}`;
+  if (key === "gain") return GAIN[v] ?? String(v);
+  if (key === "fpa") return deg(v / 10);
+  if (key === "ffc_last_temp") return deg(v / 10 - 273.15);
+  return String(v);
+}
+$("report").onclick = async () => {
+  note("Lendo a câmera…");
+  try {
+    const r = await (await fetch("/settings", { headers: { "X-Painel": "1" } })).json();
+    if (r.error) return note(r.error);
+    const words = new Map(last.telemetry), lines = Object.keys(NAMES).filter(k => k in r.values).map(k => `${NAMES[k].replace(" (s)", "")}: ${pretty(k, r.values[k])}`);
+    const accuracy = words.get(193) === 5 ? "indicador desligado" : ACCURACY[words.get(193)] ?? "não informada";
+    await saveFile("relatorio", ["Relatório da câmera térmica", new Date().toLocaleString("pt-BR"), "", ...lines, "",
+      "Precisão da medição: " + accuracy, "Superaquecimento: " + (!last.live ? "não informado" : (words.get(38) ?? 0) & 0x100 ? "sim" : "não")].join("\r\n"));
+  } catch { note("O programa do painel não respondeu."); }
+};
+// ---------- adjustable settings
+const ON = "on";
+const TUNES = [
+  ["Temperatura", "Pele, tinta e plástico ficam perto de 95%. Metal polido, abaixo de 20%.", [["emissivity", "Emissividade do alvo", "%"], ["background", "Temperatura ambiente", "°C"], ["air_transmission", "Transmissão do ar", "%"], ["air_temp", "Temperatura do ar", "°C"], ["spot_meter", "Indicador de precisão", ON]]],
+  ["Janela na frente da lente", "Sem janela, deixe a transmissão em 100%. Vidro comum bloqueia a imagem.", [["window_transmission", "Transmissão", "%"], ["window_temp", "Temperatura da janela", "°C"], ["window_reflection", "Reflexão", "%"], ["window_reflected_temp", "Temperatura refletida", "°C"]]],
+  ["Recalibração", "Menos recalibrações significam menos pausas, mas a medição desvia mais.", [["ffc_mode", "Modo", [[1, "Automática"], [0, "Manual"]]], ["ffc_period", "Repetir a cada", [[60, "1 min"], [120, "2 min"], [300, "5 min"], [600, "10 min"], [1200, "20 min"], [1800, "30 min"], [0, "Nunca"]]],
+    ["ffc_temp", "Ou se o sensor variar", [[5, "0,5 °C"], [10, "1 °C"], [20, "2 °C"], [30, "3 °C"], [50, "5 °C"], [0, "Nunca"]]], ["ffc_num_frames", "Quadros usados", [[2, "2"], [4, "4"], [8, "8"], [16, "16"]]]]],
+  ["Filtros de ruído", "", [["filter_columns", "Listras verticais", ON], ["filter_rows", "Listras horizontais", ON], ["filter_grain", "Granulado", ON]]],
+  ["Ganho automático", "Só vale com o ganho em Automático.", [["gain_to_low", "Ir ao ganho baixo acima de", "°C"], ["gain_to_high", "Voltar ao alto abaixo de", "°C"],
+    ["gain_area_low", "Área quente para ir ao baixo", "%", 1], ["gain_area_high", "Área fria para voltar ao alto", "%", 1], ["gain_frames", "Esperar antes de trocar", "quadros", 1], ["gain_seconds", "Mínimo entre trocas", "s"]]],
+  ["Imagem", "", [["flip_vertical", "Inverter de cima para baixo", ON], ["flip_horizontal", "Espelhar", ON]]],
+];
+const tuneEl = {};
+let tuned = null; // last answer from the camera
+$("tuneFields").replaceChildren(...TUNES.map(([title, note, fields]) => {
+  const set = document.createElement("fieldset"), legend = document.createElement("legend");
+  legend.textContent = title; set.append(legend);
+  for (const [key, text, kind, step = "any"] of fields) {
+    const label = document.createElement("label"), side = document.createElement("span");
+    const el = tuneEl[key] = document.createElement(Array.isArray(kind) ? "select" : "input");
+    if (Array.isArray(kind)) el.append(...kind.map(([v, t]) => new Option(t, v)));
+    else if (kind === ON) el.type = "checkbox";
+    else { el.type = "number"; el.step = step; el.required = true; }
+    side.append(el, typeof kind === "string" && kind !== ON ? " " + kind : "");
+    label.append(text, side); set.append(label);
+  }
+  if (note) { const p = document.createElement("p"); p.className = "muted"; p.textContent = note; set.append(p); }
+  return set;
+}));
+function fillTunes(values) {
+  for (const [key, el] of Object.entries(tuneEl)) {
+    const v = values[key] ?? null;
+    el.disabled = tuned.values[key] === null;
+    el.closest("label").classList.toggle("off", el.disabled);
+    el.closest("label").title = el.disabled ? "A câmera não informou este valor." : "";
+    if (el.type === "checkbox") el.checked = !!v;
+    else if (el.type === "number") { [el.min, el.max] = tuned.limits[key]; el.value = v === null ? "" : Math.round(v * 10) / 10; }
+    else { if (v !== null && ![...el.options].some(o => +o.value === v)) el.append(new Option("Atual: " + v, v)); el.value = v; }
+  }
+}
+const tuneValue = el => el.type === "checkbox" ? +el.checked : +el.value;
+// what differs from the camera, at the precision shown on screen
+const tuneChanges = () => Object.fromEntries(Object.entries(tuneEl).filter(([k, el]) => !el.disabled && Math.abs(tuneValue(el) - tuned.values[k]) > .0501).map(([k, el]) => [k, tuneValue(el)]));
+async function tuneAsk(options) {
+  try {
+    const r = await fetch("/tune", { headers: { "X-Painel": "1" }, ...options });
+    return r.status === 404 ? { error: "Feche o programa do painel e abra de novo para usar os ajustes." } : await r.json();
+  } catch { return { error: "O programa do painel não respondeu." }; }
+}
+function tuneBusy(on) { $("tuneApply").disabled = $("tuneBack").disabled = on || !tuned; }
+$("openTune").onclick = async () => {
+  tuned = null; tuneBusy(true);
+  $("tuneForm").reset();
+  for (const el of Object.values(tuneEl)) el.disabled = true;
+  $("tuneMsg").textContent = "Lendo a câmera…";
+  $("tune").showModal();
+  const r = await tuneAsk();
+  $("tuneMsg").textContent = r.error ? r.error + " Você pode ver as opções, mas não aplicar." : "";
+  if (r.error) { for (const el of Object.values(tuneEl)) el.disabled = false; return; }
+  tuned = r; fillTunes(r.values); tuneBusy(false);
+};
+$("closeTune").onclick = () => $("tune").close();
+$("tuneBack").onclick = () => {
+  fillTunes({ ...tuned.values, ...tuned.original });
+  $("tuneMsg").textContent = Object.keys(tuneChanges()).length ? "Valores originais preenchidos. Clique em Aplicar." : "A câmera já está com os valores originais.";
+};
+$("tuneForm").onsubmit = async e => {
+  e.preventDefault();
+  const wanted = tuneChanges();
+  if (!Object.keys(wanted).length) return $("tuneMsg").textContent = "Nada foi alterado.";
+  tuneBusy(true);
+  $("tuneMsg").textContent = "Aplicando…";
+  const r = await tuneAsk({ method: "POST", body: JSON.stringify(wanted) });
+  if (r.error) {
+    const now = await tuneAsk(); // part of it may have been applied
+    if (!now.error) { tuned = now; fillTunes({ ...now.values, ...wanted }); }
+    $("tuneMsg").textContent = r.error;
+  } else {
+    tuned.values = r.values; fillTunes(r.values);
+    const kept = Object.keys(wanted).filter(k => r.values[k] === null || Math.abs(r.values[k] - wanted[k]) > .0501);
+    $("tuneMsg").textContent = kept.length ? "A câmera não aceitou: " + kept.map(k => NAMES[k]).join("; ") + "." : "Pronto. A câmera confirmou os novos valores.";
+  }
+  tuneBusy(false);
+};
+$("openGain").onclick = () => {
+  $("gainForm").elements.g.value = String(last.info.gain);
+  $("gainMsg").textContent = "Ganho atual: " + (GAIN[last.info.gain] ?? last.info.gain);
+  $("gain").showModal();
+};
+$("closeGain").onclick = () => $("gain").close();
+$("gainForm").onsubmit = async e => {
+  e.preventDefault();
+  const want = $("gainForm").elements.g.value;
+  if (!want) return;
+  $("gainMsg").textContent = "Aplicando…";
+  const error = await send("/gain/" + want);
+  if (error) return $("gainMsg").textContent = error;
+  await new Promise(r => setTimeout(r, 1200)); // let the camera report the new value
+  const now = last.info.gain;
+  $("gainMsg").textContent = String(now) === want ? "Pronto. Ganho atual: " + GAIN[now] : "A câmera manteve o ganho " + (GAIN[now] ?? now) + ".";
+};
+
+// ---------- saved logs
+const EVENTS = { recalibracao: "Recalibração", comando_ffc: "Recalibração pedida no painel", comando_gain: "Ganho alterado", comando_reboot: "Câmera reiniciada no painel", comando_ajuste: "Ajustes alterados", video_conectado: "Vídeo conectado",
+  video_interrompido: "Vídeo interrompido", controle_conectado: "Controle conectado", controle_desconectado: "Controle desconectado" };
+const NAMES = { serial: "Nº de série", part: "Modelo", sensor_serial: "Nº do sensor", firmware: "Firmware", ffc_mode: "Modo de recalibração", ffc_temp: "Recalibra ao variar (sensor)",
+  ffc_period: "Recalibra a cada (s)", gain: "Ganho", fpa: "Temperatura do sensor", ffc_state: "Estado do obturador", ffc_last: "Quadro da última recalibração", frames: "Quadros desde que ligou",
+  ffc_desired: "Recalibração necessária", ffc_last_temp: "Temperatura na última recalibração", ffc_num_frames: "Quadros por recalibração", ffc_correction: "Correção da recalibração",
+  ...Object.fromEntries(TUNES.flatMap(g => g[2].map(([k, label]) => [k, g[0] + ": " + label.toLowerCase()])).filter(([k]) => !k.startsWith("ffc_"))),
+  temp_table: "Tabela de temperatura", averager: "Média de quadros", nuc_desired: "Troca de tabela necessária", external_sync: "Sincronismo externo" };
+const clock = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+const fine = s => clock(s) + "," + Math.floor(s % 1 * 10);
+const make = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+const ask = (what, log, n = 0) => fetch(`/saved/${what}?log=${encodeURIComponent(log)}&n=${n}`, { headers: { "X-Painel": "1" } });
+async function read(what, log, n) {
+  let r;
+  try { r = await ask(what, log, n); } catch { throw Error("O programa do painel não respondeu."); }
+  if (r.status === 404) throw Error("Feche o programa do painel e abra de novo para usar os logs.");
+  const data = await r.json();
+  if (data.error) throw Error(data.error);
+  return data;
+}
+
+$("sideBtn").onclick = () => {
+  const open = $("side").hidden;
+  $("side").hidden = !open;
+  document.querySelector("main").classList.toggle("side", open);
+  $("sideBtn").setAttribute("aria-expanded", open);
+  if (open && !saved) listLogs("");
+  chart();
+};
+async function listLogs(folder) {
+  $("pickMsg").textContent = "Procurando…";
+  try {
+    const r = await read("list", folder);
+    $("pickMsg").textContent = r.logs.length ? (r.own ? "" : r.folder) : "Nenhum log nesta pasta.";
+    $("logList").replaceChildren(...r.logs.map(l => {
+      const li = make("li"), b = make("button", l.name, "go");
+      b.append(make("span", `${l.images.toLocaleString("pt-BR")} imagens, ${Math.round(l.mb)} MB`, "muted"));
+      b.onclick = () => openLog(l.path);
+      li.append(b); return li;
+    }));
+    if (r.single) openLog(r.logs[0].path);
+  } catch (e) { $("pickMsg").textContent = e.message; }
+}
+$("choose").onclick = async () => {
+  $("choose").disabled = true;
+  $("pickMsg").textContent = "Escolha a pasta na janela do Windows.";
+  try {
+    const r = await (await fetch("/saved/choose", { method: "POST", headers: { "X-Painel": "1" } })).json();
+    $("pickMsg").textContent = r.error || "";
+    if (r.folder) await listLogs(r.folder);
+  } catch { $("pickMsg").textContent = "O programa do painel não respondeu."; }
+  $("choose").disabled = false;
+};
+
+let pos = 0, playing = false, drawing = false, playT = 0, wall = 0;
+async function openLog(folder) {
+  $("pickMsg").textContent = "Abrindo…";
+  let log;
+  try { log = await read("open", folder); } catch (e) { return $("pickMsg").textContent = e.message; }
+  if (!log.times.length) return $("pickMsg").textContent = `O log de ${log.name} não tem imagens.`;
+  $("pickMsg").textContent = "";
+  setPlaying(false);
+  freeze(false);
+  saved = log;
+  log.t0 = log.times[0]; log.t1 = Math.max(log.times.at(-1), log.t0 + .1);
+  $("seek").max = log.t1 - log.t0;
+  $("chartTitle").textContent = "Temperatura no log (°C)";
+  layout(); marks(); show(0);
+}
+function layout() {
+  document.body.classList.toggle("replay", !!saved);
+  for (const id of ["marksCard", "trafficCard", "timeline", "backLive"]) $(id).hidden = !saved;
+  $("pick").hidden = !!saved;
+}
+function closeLog() {
+  setPlaying(false);
+  saved = frame = last = svg.onclick = null;
+  ctx.clearRect(0, 0, W, H);
+  measureRegion();
+  $("lo").textContent = $("hi").textContent = "–";
+  $("markMsg").textContent = "";
+  $("chartTitle").textContent = "Temperatura, últimos 5 min (°C)";
+  layout();
+}
+$("backLive").onclick = () => { closeLog(); listLogs(""); };
+$("otherLog").onclick = $("backLive").onclick;
+
+// image shown at a moment: the last one recorded up to it
+function indexAt(t) {
+  let a = 0, b = saved.times.length;
+  while (a < b) { const m = (a + b) >> 1; if (saved.times[m] <= t) a = m + 1; else b = m; }
+  return Math.max(a - 1, 0);
+}
+function goTo(t) { playT = t; wall = performance.now(); show(indexAt(t)); }
+async function show(n) {
+  pos = Math.max(0, Math.min(saved.times.length - 1, n));
+  if (drawing) return; // the loop below picks up the newest position
+  drawing = true;
+  try {
+    for (let done = null; saved && (done?.log !== saved || done.n !== pos);) {
+      const log = saved, k = pos;
+      const [image, s] = await Promise.all([ask("frame", log.path, k), read("state", log.path, k)]);
+      if (!image.headers.get("X-Unit")) throw Error((await image.json()).error);
+      const f = new Uint16Array(await image.arrayBuffer());
+      done = { log, n: k };
+      if (saved !== log) continue;
+      unit = +image.headers.get("X-Unit"); frame = f; draw();
+      render({ ...s, history: log.history });
+      traffic(s);
+      const at = log.times[k] - log.t0;
+      $("seek").value = at;
+      $("clock").textContent = `${fine(at)} / ${clock(log.t1 - log.t0)}`;
+    }
+  } catch (e) { setPlaying(false); if (saved) { $("empty").hidden = false; $("empty").textContent = e.message; } }
+  drawing = false;
+}
+function traffic(s) {
+  $("traffic").replaceChildren(...s.traffic.map(([t, way, name, bytes, value]) => {
+    const e = make("div", `${way} ${name === "definir_ffc" ? "Pedir recalibração" : name === "definir_reboot" ? "Reiniciar a câmera" : name.startsWith("definir_") ? "Alterar " + (NAMES[name.slice(8)] ?? name.slice(8)) : NAMES[name] ?? name}${value === null ? "" : ": " + value}`);
+    e.append(make("code", bytes || "sem resposta")); e.title = fine(Math.max(0, t - saved.t0)); return e;
+  }));
+  if (!s.traffic.length) $("traffic").textContent = "Nenhuma comunicação até aqui.";
+}
+
+function setPlaying(on) {
+  playing = on;
+  $("play").textContent = on ? "❚❚" : "▶";
+  $("play").setAttribute("aria-label", on ? "Pausar" : "Reproduzir");
+  if (!on) return;
+  if (pos >= saved.times.length - 1) pos = 0;
+  playT = saved.times[pos]; wall = performance.now();
+  tick();
+}
+let timer;
+function tick() {
+  clearTimeout(timer);
+  if (!playing || !saved) return;
+  const now = performance.now();
+  playT += (now - wall) / 1000 * $("speed").value; wall = now;
+  let n = indexAt(playT);
+  const next = saved.times[n + 1];
+  if (next - playT > 3 && playT - saved.times[n] > .5) { playT = next; n++; } // skip stretches without images
+  if (n !== pos) show(n);
+  if (n >= saved.times.length - 1) return setPlaying(false);
+  timer = setTimeout(tick, 15);
+}
+const step = d => { setPlaying(false); show(pos + d); };
+$("play").onclick = () => setPlaying(!playing);
+$("prev").onclick = () => step(-1);
+$("next").onclick = () => step(1);
+$("seek").oninput = e => goTo(saved.t0 + +e.target.value);
+document.addEventListener("keydown", e => {
+  if (!saved || document.querySelector("dialog[open]") || e.ctrlKey || e.altKey || e.metaKey || e.target.matches("select, input:not(#seek)")) return;
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); step(e.key === "ArrowLeft" ? -1 : 1); }
+  if (e.key === " " && !e.target.matches("button")) { e.preventDefault(); setPlaying(!playing); }
+});
+
+function marks() {
+  const span = saved.t1 - saved.t0;
+  const rows = [...saved.marks.map(m => ({ t: m.t, text: m.text || "Marcação", mark: m })),
+    ...saved.events.map(([t, name, detail]) => ({ t, text: EVENTS[name] ?? name, detail: name === "comando_gain" ? GAIN[parseInt(detail, 16)] : name === "comando_ajuste" ? detail.split(" ").map(p => { const [k, v] = p.split("="); return (NAMES[k] ?? k) + " = " + v; }).join("; ") : name === "video_interrompido" ? detail : "" }))];
+  $("markList").replaceChildren(...rows.sort((a, b) => a.t - b.t).map(r => {
+    const li = make("li"), go = make("button", undefined, "go");
+    go.append(make(r.mark ? "b" : "span", r.text), make("span", (r.t > saved.t1 ? "depois da última imagem" : fine(Math.max(0, r.t - saved.t0))) + (r.detail ? ", " + r.detail : ""), "muted"));
+    go.onclick = () => { setPlaying(false); goTo(r.t); };
+    li.append(go);
+    if (r.mark) {
+      const x = make("button", "×");
+      x.title = "Apagar marcação"; x.setAttribute("aria-label", "Apagar marcação " + r.text);
+      x.onclick = () => saveMarks(saved.marks.filter(m => m !== r.mark));
+      li.append(x);
+    }
+    return li;
+  }));
+  $("ticks").replaceChildren(...saved.marks.map(m => {
+    const i = make("i"); i.title = m.text || "Marcação";
+    i.style.left = `calc(8px + (100% - 16px) * ${(m.t - saved.t0) / span})`; return i;
+  }));
+}
+async function saveMarks(list) {
+  const log = saved;
+  let error;
+  try { error = (await (await fetch("/saved/marks", { method: "POST", headers: { "X-Painel": "1" }, body: JSON.stringify({ log: log.path, marks: list }) })).json()).error; }
+  catch { error = "O programa do painel não respondeu."; }
+  if (saved !== log) return false;
+  $("markMsg").textContent = error || "";
+  if (error) return false;
+  log.marks = list;
+  marks(); chart();
+  return true;
+}
+$("markForm").onsubmit = async e => {
+  e.preventDefault();
+  if (await saveMarks([...saved.marks, { t: saved.times[pos], text: $("markText").value.trim() }])) $("markText").value = "";
+};
+$("openConf").onclick = () => {
+  const { start, end } = saved, text = v => v === undefined || v === null ? "–" : String(v);
+  $("confRows").replaceChildren(...Object.keys(NAMES).filter(k => k in start || k in end).map(k => {
+    const tr = make("tr"), a = text(start[k]), b = text(end[k]);
+    tr.append(make("td", NAMES[k]), make("td", a), make(a === b ? "td" : "th", b)); return tr;
+  }));
+  $("conf").showModal();
+};
+$("closeConf").onclick = () => $("conf").close();
+
+let lost = false;
+async function poll() {
+  try {
+    const s = await (await fetch("/state")).json();
+    recStatus(s.log);
+    if (!saved) render(s);
+    else if (lost) show(pos);
+    lost = false;
+  }
+  catch {
+    $("liveDot").className = "dot critical"; $("liveText").textContent = "Painel parado"; lost = true;
+    $("empty").hidden = false; $("empty").textContent = "O programa do painel foi fechado. Rode painel_termico.py de novo.";
+  }
+  setTimeout(poll, 250);
+}
+info([]); frames(); poll();
+</script>
+</body>
+</html>

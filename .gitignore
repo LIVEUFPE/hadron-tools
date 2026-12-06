@@ -1,0 +1,10 @@
+# criados pelo painel
+logs/
+capturas/
+ajustes_originais_*.json
+
+# saídas dos scripts
+*.png
+
+__pycache__/
+*.pyc
